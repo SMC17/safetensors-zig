@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **Behavior change:** a header with anything other than whitespace after
+  its closing brace is now refused with InvalidJSON. It used to parse.
+
 ## 0.3.0 — 2026-05-22
 
 Inline + SIMD scan optimisations on top of the v0.2 hand-tuned
