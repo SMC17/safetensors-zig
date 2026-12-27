@@ -509,3 +509,126 @@ test "empty file (no tensors, just __metadata__) parses" {
     try testing.expectEqual(@as(usize, 0), st.tensors.len);
     try testing.expectEqual(@as(usize, 1), st.metadata.len);
 }
+
+// ----------------------------------------------------------------------------
+// Format conformance: ordinary valid headers and ordinary schema faults.
+// ----------------------------------------------------------------------------
+
+fn parseCase(header: []const u8, data: []const u8) !struct { bytes: []u8, st: Parsed } {
+    const bytes = try buildBytes(testing.allocator, header, data);
+    errdefer testing.allocator.free(bytes);
+    return .{ .bytes = bytes, .st = try openFromBytes(testing.allocator, bytes) };
+}
+
+fn expectRefusal(expected: anyerror, header: []const u8) !void {
+    const bytes = try buildBytes(testing.allocator, header, &[_]u8{ 0, 0, 0, 0 });
+    defer testing.allocator.free(bytes);
+    try testing.expectError(expected, openFromBytes(testing.allocator, bytes));
+}
+
+test "conformance: the pinned two-f32 fixture" {
+    const header =
+        \\{"__metadata__":{"fixture":"original-synthetic"},"weights":{"dtype":"F32","shape":[2],"data_offsets":[0,8]}}
+    ++ "    ";
+    const data = [_]u8{ 0x00, 0x00, 0x80, 0xbf, 0x00, 0x00, 0x00, 0x40 };
+    var c = try parseCase(header, &data);
+    defer testing.allocator.free(c.bytes);
+    defer c.st.deinit();
+    // These are the same bytes as tests/fixtures/original-two-f32.safetensors.
+    var digest: [32]u8 = undefined;
+    std.crypto.hash.sha2.Sha256.hash(c.bytes, &digest, .{});
+    try testing.expectEqualStrings("0da81dc36eafcda154ff09798286699e519ada33fa70a3e660914f059e705de1", &std.fmt.bytesToHex(digest, .lower));
+    try testing.expectEqual(@as(usize, 1), c.st.tensors.len);
+    const t = c.st.get("weights") orelse return error.TestExpectedTensor;
+    try testing.expectEqual(DType.f32, t.dtype);
+    try testing.expectEqualSlices(u64, &.{2}, t.shape);
+    try testing.expectEqualSlices(u8, &data, c.st.tensorBytes(t));
+    try testing.expectEqual(@as(usize, 1), c.st.metadata.len);
+    try testing.expectEqualStrings("fixture", c.st.metadata[0].key);
+    try testing.expectEqualStrings("original-synthetic", c.st.metadata[0].value);
+}
+
+test "conformance: every dtype literal decodes with its width" {
+    const cases = [_]struct { []const u8, DType, u8 }{
+        .{ "BOOL", .bool, 1 },       .{ "U8", .u8, 1 },           .{ "I8", .i8, 1 },
+        .{ "F8_E5M2", .f8_e5m2, 1 }, .{ "F8_E4M3", .f8_e4m3, 1 }, .{ "U16", .u16, 2 },
+        .{ "I16", .i16, 2 },         .{ "F16", .f16, 2 },         .{ "BF16", .bf16, 2 },
+        .{ "U32", .u32, 4 },         .{ "I32", .i32, 4 },         .{ "F32", .f32, 4 },
+        .{ "U64", .u64, 8 },         .{ "I64", .i64, 8 },         .{ "F64", .f64, 8 },
+    };
+    const zeros = [_]u8{0} ** 8;
+    for (cases) |case| {
+        var buf: [128]u8 = undefined;
+        const header = try std.fmt.bufPrint(&buf, "{{\"w\":{{\"dtype\":\"{s}\",\"shape\":[1],\"data_offsets\":[0,{d}]}}}}", .{ case[0], case[2] });
+        var c = try parseCase(header, zeros[0..case[2]]);
+        defer testing.allocator.free(c.bytes);
+        defer c.st.deinit();
+        try testing.expectEqual(case[1], c.st.tensors[0].dtype);
+        try testing.expectEqual(@as(u64, case[2]), c.st.tensors[0].byteLen());
+    }
+}
+
+test "conformance: rank-0 scalar and zero-element tensor" {
+    var s = try parseCase("{\"w\":{\"dtype\":\"F32\",\"shape\":[],\"data_offsets\":[0,4]}}", &.{ 1, 2, 3, 4 });
+    defer testing.allocator.free(s.bytes);
+    defer s.st.deinit();
+    try testing.expectEqual(@as(u64, 1), s.st.tensors[0].numel());
+    var z = try parseCase("{\"w\":{\"dtype\":\"F32\",\"shape\":[0],\"data_offsets\":[0,0]}}", &.{});
+    defer testing.allocator.free(z.bytes);
+    defer z.st.deinit();
+    try testing.expectEqual(@as(u64, 0), z.st.tensors[0].numel());
+    try testing.expectEqual(@as(usize, 0), z.st.tensorBytes(&z.st.tensors[0]).len);
+}
+
+test "conformance: empty header" {
+    var c = try parseCase("{}", &.{});
+    defer testing.allocator.free(c.bytes);
+    defer c.st.deinit();
+    try testing.expectEqual(@as(usize, 0), c.st.tensors.len);
+    try testing.expectEqual(@as(usize, 0), c.st.metadata.len);
+    try testing.expect(c.st.get("w") == null);
+}
+
+test "conformance: header order and key order do not matter" {
+    const header =
+        \\{"b":{"shape":[1],"data_offsets":[4,8],"dtype":"F32"},"a":{"dtype":"F32","shape":[1],"data_offsets":[0,4]}}
+    ;
+    var c = try parseCase(header, &.{ 1, 2, 3, 4, 5, 6, 7, 8 });
+    defer testing.allocator.free(c.bytes);
+    defer c.st.deinit();
+    try testing.expectEqualSlices(u8, &.{ 1, 2, 3, 4 }, c.st.tensorBytes(c.st.get("a").?));
+    try testing.expectEqualSlices(u8, &.{ 5, 6, 7, 8 }, c.st.tensorBytes(c.st.get("b").?));
+}
+
+test "conformance: escapes in names and metadata, tabs and CRLF between tokens" {
+    const header = "{\r\n\t" ++
+        \\"__metadata__":{"q":"a\"b","s":"a\/b","bs":"a\\b"},
+    ++ "\r\n\t" ++
+        \\"dir\\name":{"dtype":"U8","shape":[1],"data_offsets":[0,1]},"a\/b":{"dtype":"U8","shape":[1],"data_offsets":[1,2]}
+    ++ "\r\n}";
+    var c = try parseCase(header, &.{ 7, 9 });
+    defer testing.allocator.free(c.bytes);
+    defer c.st.deinit();
+    try testing.expectEqual(@as(usize, 3), c.st.metadata.len);
+    const want = [_][2][]const u8{ .{ "q", "a\"b" }, .{ "s", "a/b" }, .{ "bs", "a\\b" } };
+    for (want, c.st.metadata) |w, m| {
+        try testing.expectEqualStrings(w[0], m.key);
+        try testing.expectEqualStrings(w[1], m.value);
+    }
+    try testing.expect(c.st.get("dir\\name") != null);
+    try testing.expect(c.st.get("a/b") != null);
+}
+
+test "conformance: ordinary faults return their structured error" {
+    try expectRefusal(Error.InvalidJSON, "not json");
+    try expectRefusal(Error.InvalidJSON, "[]");
+    try expectRefusal(Error.InvalidHeader, "{\"w\":{\"shape\":[1],\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.InvalidHeader, "{\"w\":{\"dtype\":\"F32\",\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.InvalidHeader, "{\"w\":{\"dtype\":\"F32\",\"shape\":[1]}}");
+    try expectRefusal(Error.InvalidHeader, "{\"w\":{}}");
+    try expectRefusal(Error.UnknownDtype, "{\"w\":{\"dtype\":\"F999\",\"shape\":[1],\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.UnknownDtype, "{\"w\":{\"dtype\":\"f32\",\"shape\":[1],\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.InvalidJSON, "{\"w\":{\"dtype\":\"F32\",\"shape\":[-1],\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.InvalidJSON, "{\"w\":{\"dtype\":\"F32\",\"shape\":[1.5],\"data_offsets\":[0,4]}}");
+    try expectRefusal(Error.InvalidJSON, "{\"__metadata__\":{\"n\":1}}");
+}
