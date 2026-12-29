@@ -4,7 +4,8 @@
 //!   harness count <case> <iters>   parse+deinit loop (run under cachegrind)
 //!   harness alloc <case>           allocator calls and bytes for one parse
 //!   harness time <case> <samples>  per-parse latency: p50 p90 p99 (ns)
-//!   harness lookup <case> <samples> parse plus one by-name lookup per tensor
+//!   harness lookup <case> <samples> parse plus one lookup per tensor (indexed if possible)
+//!   harness scan <case> <samples>   same with the linear get()
 //!   harness emit <case> <path>     write the input file
 //!   harness digest <case>          what was parsed, for cross-checking
 //!   harness cases                  list case names
@@ -12,12 +13,14 @@
 const std = @import("std");
 const safetensors = @import("safetensors");
 
-const Case = struct { name: []const u8, tensors: usize, metadata: usize };
+const Case = struct { name: []const u8, tensors: usize, metadata: usize, lookup: bool = false };
 const cases = [_]Case{
     .{ .name = "t16", .tensors = 16, .metadata = 0 },
     .{ .name = "t256", .tensors = 256, .metadata = 0 },
     .{ .name = "t4096", .tensors = 4096, .metadata = 0 },
     .{ .name = "meta64", .tensors = 256, .metadata = 64 },
+    .{ .name = "lookup256", .tensors = 256, .metadata = 0, .lookup = true },
+    .{ .name = "lookup4096", .tensors = 4096, .metadata = 0, .lookup = true },
 };
 
 fn build(gpa: std.mem.Allocator, case: Case) ![]u8 {
@@ -84,6 +87,20 @@ const Counting = struct {
     }
 };
 
+/// Look every tensor up by name. Uses the name index where the library has
+/// one, so the same harness also builds older library source.
+fn lookupAll(gpa: std.mem.Allocator, st: anytype) !void {
+    if (@hasDecl(safetensors, "NameIndex")) {
+        var index = try safetensors.NameIndex.init(gpa, st.tensors);
+        defer index.deinit(gpa);
+        for (st.tensors) |want| std.mem.doNotOptimizeAway(index.get(want.name).?);
+    } else try scanAll(st);
+}
+
+fn scanAll(st: anytype) !void {
+    for (st.tensors) |want| std.mem.doNotOptimizeAway(st.get(want.name).?);
+}
+
 pub fn main(init: std.process.Init) !void {
     const gpa = std.heap.c_allocator;
     const io = init.io;
@@ -109,6 +126,7 @@ pub fn main(init: std.process.Init) !void {
         const iters = try std.fmt.parseInt(usize, args[3], 10);
         for (0..iters) |_| {
             var st = try safetensors.openFromBytes(gpa, bytes);
+            if (case.lookup) try lookupAll(gpa, &st);
             std.mem.doNotOptimizeAway(st.tensors.ptr);
             st.deinit();
         }
@@ -118,10 +136,12 @@ pub fn main(init: std.process.Init) !void {
         var fba = std.heap.FixedBufferAllocator.init(mem);
         var counting: Counting = .{ .child = fba.allocator() };
         var st = try safetensors.openFromBytes(counting.allocator(), bytes);
+        if (case.lookup) try lookupAll(counting.allocator(), &st);
         st.deinit();
         try out.print("{d} {d}\n", .{ counting.calls, counting.bytes });
-    } else if (std.mem.eql(u8, cmd, "time") or std.mem.eql(u8, cmd, "lookup")) {
-        const lookup = std.mem.eql(u8, cmd, "lookup");
+    } else if (std.mem.eql(u8, cmd, "time") or std.mem.eql(u8, cmd, "lookup") or std.mem.eql(u8, cmd, "scan")) {
+        const scan = std.mem.eql(u8, cmd, "scan");
+        const lookup = std.mem.eql(u8, cmd, "lookup") or (case.lookup and !scan);
         var names = try safetensors.openFromBytes(gpa, bytes);
         defer names.deinit();
         const n = try std.fmt.parseInt(usize, args[3], 10);
@@ -134,7 +154,8 @@ pub fn main(init: std.process.Init) !void {
         for (ns) |*sample| {
             const t0 = std.Io.Clock.awake.now(io);
             var st = try safetensors.openFromBytes(gpa, bytes);
-            if (lookup) for (names.tensors) |want| std.mem.doNotOptimizeAway(st.get(want.name).?);
+            if (lookup) try lookupAll(gpa, &st);
+            if (scan) try scanAll(&st);
             std.mem.doNotOptimizeAway(st.tensors.ptr);
             st.deinit();
             sample.* = @intCast(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds);
