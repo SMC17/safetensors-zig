@@ -160,6 +160,35 @@ const ParsedHeader = struct {
 
 /// Result of parsing a safetensors file from an in-memory byte slice.
 /// `tensor_bytes(t)` returns a borrowed slice into the original buffer.
+/// Hash index from tensor name to tensor, for callers that look up many names.
+/// `get` on `Parsed` and `SafeTensors` is a linear scan; build this once when
+/// loading a whole model. Parsing does not pay for it unless you ask.
+///
+/// Borrows the tensors and their names: deinit it before the parsed file.
+pub const NameIndex = struct {
+    map: std.StringHashMapUnmanaged(*const Tensor),
+
+    pub fn init(allocator: std.mem.Allocator, tensors: []const Tensor) std.mem.Allocator.Error!NameIndex {
+        var map: std.StringHashMapUnmanaged(*const Tensor) = .empty;
+        errdefer map.deinit(allocator);
+        try map.ensureTotalCapacity(allocator, @intCast(tensors.len));
+        for (tensors) |*t| {
+            const entry = map.getOrPutAssumeCapacity(t.name);
+            // A repeated name resolves to the first tensor, like `get`.
+            if (!entry.found_existing) entry.value_ptr.* = t;
+        }
+        return .{ .map = map };
+    }
+
+    pub fn deinit(self: *NameIndex, allocator: std.mem.Allocator) void {
+        self.map.deinit(allocator);
+    }
+
+    pub fn get(self: *const NameIndex, name: []const u8) ?*const Tensor {
+        return self.map.get(name);
+    }
+};
+
 pub const Parsed = struct {
     allocator: std.mem.Allocator,
     arena_state: *std.heap.ArenaAllocator,
@@ -508,4 +537,30 @@ test "empty file (no tensors, just __metadata__) parses" {
     defer st.deinit();
     try testing.expectEqual(@as(usize, 0), st.tensors.len);
     try testing.expectEqual(@as(usize, 1), st.metadata.len);
+}
+
+test "NameIndex agrees with get, including misses and repeated names" {
+    const tensors = [_]Tensor{
+        .{ .name = "a", .dtype = .u8, .shape = &.{1}, .data_offset_start = 0, .data_offset_end = 1 },
+        .{ .name = "b", .dtype = .u8, .shape = &.{1}, .data_offset_start = 1, .data_offset_end = 2 },
+        .{ .name = "a", .dtype = .u8, .shape = &.{1}, .data_offset_start = 2, .data_offset_end = 3 },
+    };
+    var index = try NameIndex.init(testing.allocator, &tensors);
+    defer index.deinit(testing.allocator);
+    try testing.expectEqual(@as(?*const Tensor, &tensors[0]), index.get("a"));
+    try testing.expectEqual(@as(?*const Tensor, &tensors[1]), index.get("b"));
+    try testing.expectEqual(@as(?*const Tensor, null), index.get("c"));
+    try testing.expectEqual(@as(?*const Tensor, null), index.get(""));
+}
+
+fn buildAndDropIndex(allocator: std.mem.Allocator) !void {
+    const tensors = [_]Tensor{
+        .{ .name = "w", .dtype = .u8, .shape = &.{1}, .data_offset_start = 0, .data_offset_end = 1 },
+    };
+    var index = try NameIndex.init(allocator, &tensors);
+    index.deinit(allocator);
+}
+
+test "NameIndex leaks nothing when allocation fails" {
+    try testing.checkAllAllocationFailures(testing.allocator, buildAndDropIndex, .{});
 }

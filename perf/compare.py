@@ -37,16 +37,18 @@ def main():
               f"{gate.run('rustc', '--version').stdout.strip()}")
         print("| workload | case | Zig p50 / p99 (ns) | Rust p50 / p99 (ns) | Rust time / Zig time |")
         print("|---|---|---|---|---|")
-        for case in gate.run(zig, "cases").stdout.split():
+        for case in [c for c in gate.run(zig, "cases").stdout.split() if c in SAMPLES]:
             path = Path(t) / f"{case}.safetensors"
             gate.run(zig, "emit", case, path)
             if gate.run(zig, "digest", case).stdout != gate.run(rust, "digest", path).stdout:
                 sys.exit(f"{case}: the two libraries parsed different things, timings are meaningless")
-            for workload, mode in (("parse", "time"), ("parse + look up every name", "lookup")):
+            for workload, mode, rust_mode in (("parse", "time", "time"),
+                                      ("parse + look up every name", "lookup", "lookup"),
+                                      ("parse + get() every name", "scan", "lookup")):
                 zs, rs, ratios = [], [], []
                 for _ in range(PAIRS):
                     got = {}
-                    for who, cmd in random.sample([("z", (zig, mode, case)), ("r", (rust, mode, path))], 2):
+                    for who, cmd in random.sample([("z", (zig, mode, case)), ("r", (rust, rust_mode, path))], 2):
                         got[who] = list(map(int, gate.run(*pin, *cmd, SAMPLES[case]).stdout.split()))
                     zs.append(got["z"])
                     rs.append(got["r"])
