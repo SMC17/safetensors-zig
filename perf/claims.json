@@ -3,7 +3,11 @@
   {"workload": "parse", "case": "t256", "min_speedup": 5.5},
   {"workload": "parse", "case": "t4096", "min_speedup": 6.0},
   {"workload": "parse", "case": "meta64", "min_speedup": 5.5},
-  {"workload": "parse + look up every name", "case": "t16", "min_speedup": 4.5},
-  {"workload": "parse + look up every name", "case": "t256", "min_speedup": 2.3},
-  {"workload": "parse + look up every name", "case": "meta64", "min_speedup": 2.4}
+  {"workload": "parse + get() every name", "case": "t16", "min_speedup": 4.5},
+  {"workload": "parse + get() every name", "case": "t256", "min_speedup": 2.3},
+  {"workload": "parse + get() every name", "case": "meta64", "min_speedup": 2.4},
+  {"workload": "parse + look up every name", "case": "t16", "min_speedup": 1.0},
+  {"workload": "parse + look up every name", "case": "t256", "min_speedup": 1.0},
+  {"workload": "parse + look up every name", "case": "t4096", "min_speedup": 1.0},
+  {"workload": "parse + look up every name", "case": "meta64", "min_speedup": 1.0}
 ]

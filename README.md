@@ -36,17 +36,25 @@ Header parse against the official Rust crate `safetensors` 0.8.0, same bytes,
 same machine (2-CPU x86_64 KVM guest, Zig 0.16.0, rustc 1.101.0, both built for
 `x86-64-v3`, both on the system malloc), Dec 29, 2026. Synthetic headers.
 
-| Tensors | Parse, Zig p50 | Parse, Rust p50 | Zig is | Parse + look up every name |
-|---|---|---|---|---|
-| 16 | 1.2 µs | 7.4 µs | 5.9x faster | 5.8x faster |
-| 256 | 18.6 µs | 119 µs | 6.4x faster | 2.8x faster |
-| 4096 | 307 µs | 2.23 ms | 7.3x faster | **3.4x slower** |
-| 256 + 64 metadata | 19.3 µs | 127 µs | 6.6x faster | 3.0x faster |
+| Tensors | Parse, Zig p50 | Parse, Rust p50 | Zig is | Parse + look up every name with `NameIndex` | Same with `get()` |
+|---|---|---|---|---|---|
+| 16 | 1.3 µs | 7.3 µs | 5.7x faster | 5.4x faster | 5.9x faster |
+| 256 | 18.5 µs | 120 µs | 6.5x faster | 5.9x faster | 3.0x faster |
+| 4096 | 302 µs | 2.17 ms | 7.2x faster | 6.2x faster | **3.3x slower** |
+| 256 + 64 metadata | 19.3 µs | 129 µs | 6.6x faster | 6.1x faster | 3.1x faster |
 
-`get(name)` is a linear scan here and a hash lookup in the Rust crate, so
-looking up every tensor of a large model is slower in Zig. The Rust crate also
-does more while parsing: it builds that name index, handles all JSON string
-escapes and checks that tensors cover the whole data buffer.
+`get(name)` is a linear scan. To look up many names, build the index once:
+
+```zig
+var index = try safetensors.NameIndex.init(alloc, st.tensors);
+defer index.deinit(alloc);
+const w = index.get("model.layers.0.self_attn.q_proj.weight");
+```
+
+The Rust crate builds its name index while parsing; here it is opt-in, so a
+caller who does not need it does not pay for it. The index costs one more
+allocation (about 200 KB at 4096 tensors). The Rust crate also handles all JSON
+string escapes and checks that tensors cover the whole data buffer.
 
 ```sh
 python3 perf/compare.py --check   # reruns this; fails if a claim no longer holds
