@@ -1,6 +1,6 @@
 [
-  {"case": "lookup256", "metric": "alloc_calls", "new_floor": 3, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "Sean Collins, 2026-12-29"},
-  {"case": "lookup256", "metric": "alloc_bytes", "new_floor": 45352, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "Sean Collins, 2026-12-29"},
-  {"case": "lookup4096", "metric": "alloc_calls", "new_floor": 3, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "Sean Collins, 2026-12-29"},
-  {"case": "lookup4096", "metric": "alloc_bytes", "new_floor": 741100, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "Sean Collins, 2026-12-29"}
+  {"case": "lookup256", "metric": "alloc_calls", "new_floor": 3, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "SMC17, 2026-12-29"},
+  {"case": "lookup256", "metric": "alloc_bytes", "new_floor": 45352, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "SMC17, 2026-12-29"},
+  {"case": "lookup4096", "metric": "alloc_calls", "new_floor": 3, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "SMC17, 2026-12-29"},
+  {"case": "lookup4096", "metric": "alloc_bytes", "new_floor": 741100, "reason": "opt-in NameIndex: memory traded for lookup speed", "approved_by": "SMC17, 2026-12-29"}
 ]
