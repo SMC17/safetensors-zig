@@ -73,6 +73,40 @@
       "wall": {
         "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
       }
+    },
+    "lookup256": {
+      "instructions": {
+        "floor": 1032883,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "alloc_bytes": {
+        "floor": 32528,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "wall": {
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      }
+    },
+    "lookup4096": {
+      "instructions": {
+        "floor": 177309800,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "alloc_calls": {
+        "floor": 2,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "alloc_bytes": {
+        "floor": 536276,
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      },
+      "wall": {
+        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+      }
     }
   }
 }
