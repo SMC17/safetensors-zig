@@ -53,9 +53,10 @@ for i in range(3):
     expect(f"unchanged code, run {i + 1}", *gate("check"), False)
 
 # 2. one more allocator call per parse
-edit("src/root.zig", "    const arena_state = try allocator.create(std.heap.ArenaAllocator);",
+ENTRY = "    if (bytes.len < 8) return Error.InvalidHeader;\n"
+edit("src/root.zig", ENTRY, ENTRY +
      "    const scratch = try allocator.alloc(u8, 64);\n    defer allocator.free(scratch);\n"
-     "    const arena_state = try allocator.create(std.heap.ArenaAllocator);")
+     "    std.mem.doNotOptimizeAway(scratch.ptr);\n")
 expect("extra allocator call", *gate("check", "--no-wall"), True, "alloc_calls")
 reset()
 
@@ -92,8 +93,7 @@ expect("regression with a named exception", *gate("check", "--no-wall"), False, 
 reset()
 
 # 7. slower in wall time only: a sleep costs almost no instructions
-edit("src/root.zig", "    const tensors, const metadata = try parseHeaderJson(aa, json_buf, data_len);\n",
-     "    const tensors, const metadata = try parseHeaderJson(aa, json_buf, data_len);\n"
+edit("src/root.zig", ENTRY, ENTRY +
      "    var nap: std.os.linux.timespec = .{ .sec = 0, .nsec = 20_000 };\n"
      "    _ = std.os.linux.nanosleep(&nap, null);\n")
 expect("20 us sleep per parse", *gate("check"), True, "wall")
