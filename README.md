@@ -14,8 +14,8 @@ tensor serialisation format. Pure-Zig, single-module, no system deps.
 ## Status
 
 **Reader prototype.** The current small task and historical benchmark record
-are described separately below. Historical speed ratios have not been rerun
-on the current host and are not current performance claims.
+are described below. Speed numbers are in [Speed](#speed) and rerun with one
+command.
 
 ## One original-input task
 
@@ -30,37 +30,31 @@ and metadata, then requires six malformed/missing-input cases to fail cleanly.
 No real model weights are downloaded. Current local unit baseline: 19 pass,
 two optional model tests skipped. This does not revalidate those real models.
 
-## Historical benchmark record (not remeasured)
+## Speed
 
-| Implementation | ns/parse (median, 5+ runs) | parses/sec | ratio |
-|---|---|---|---|
-| safetensors-zig v0.0.1 (std.json, ReleaseFast) | ~85,000 | ~12,000 | 0.7x (slower) |
-| `huggingface/safetensors` 0.4.5 (Rust, release) | ~50,000 | ~20,000 | 1.00x (reference) |
-| safetensors-zig v0.2 (hand-tuned parser) | ~24,000 | ~42,000 | ~3.2x faster |
-| safetensors-zig v0.3 (hand-tuned + inline + SIMD scan) | ~10,000 | ~100,000 | ~5.0x (unreconciled, see below) |
+Header parse against the official Rust crate `safetensors` 0.8.0, same bytes,
+same machine (2-CPU x86_64 KVM guest, Zig 0.16.0, rustc 1.101.0, both built for
+`x86-64-v3`, both on the system malloc), Dec 29, 2026. Synthetic headers.
 
-The v0.3 parser is the v0.2 single-pass hand-tuned parser plus:
-- `std.ArrayList.ensureTotalCapacity` from header-size estimate
-- First-letter dispatch for `{dtype, shape, data_offsets}` keys
-  (eliminates `std.mem.eql` in the inner loop)
-- `@branchHint(.likely)` on the comma-separator branch
-- SIMD string scan via `std.mem.indexOfAny` for the `"` and `\` chars
-- Sort-skip fast-path (HF emits offset-increasing; sort is typically
-  skipped)
+| Tensors | Parse, Zig p50 | Parse, Rust p50 | Zig is | Parse + look up every name |
+|---|---|---|---|---|
+| 16 | 1.2 µs | 7.4 µs | 5.9x faster | 5.8x faster |
+| 256 | 18.6 µs | 119 µs | 6.4x faster | 2.8x faster |
+| 4096 | 307 µs | 2.23 ms | 7.3x faster | **3.4x slower** |
+| 256 + 64 metadata | 19.3 µs | 127 µs | 6.6x faster | 3.0x faster |
 
-The old correctness/parity claims require their own recorded inputs and rerun.
-The current tiny task checks schema inspection and refusal behavior only.
+`get(name)` is a linear scan here and a hash lookup in the Rust crate, so
+looking up every tensor of a large model is slower in Zig. The Rust crate also
+does more while parsing: it builds that name index, handles all JSON string
+escapes and checks that tensors cover the whole data buffer.
 
-**Current evidence boundaries:**
-- The historical ratio column needs reconciliation with the displayed timings
-  and a matched baseline/hardware rerun. No 5x claim is validated by this task.
-- Unicode/escape and full upstream compatibility require their own parity
-  fixtures. The original ASCII fixture does not establish those properties.
-- Large-model behavior, throughput and architecture-wide speedups are separate
-  measurements. No hardware-invariant speed claim is made here.
+```sh
+python3 perf/compare.py --check   # reruns this; fails if a claim no longer holds
+python3 perf/gate.py check        # fails if parsing got slower or allocates more
+```
 
-This is a pre-1.0 substrate per the Zig 0.16 ecosystem convention. Claims stay
-below release-readiness language until the evidence changes.
+The claimed floors are in [perf/claims.json](perf/claims.json), the method in
+[perf/STANDARD.md](perf/STANDARD.md).
 
 ## What it does
 

@@ -138,4 +138,9 @@ pub fn build(b: *std.Build) void {
     run_bench_real_tl.has_side_effects = true;
     const bench_real_tl_step = b.step("bench-real-tinyllama", "Bench parse against real TinyLlama-1.1B 2.2GB fixture");
     bench_real_tl_step.dependOn(&run_bench_real_tl.step);
+
+    // Speed ratchet (perf/STANDARD.md). Needs python3, valgrind and full git history.
+    const perf = b.addSystemCommand(&.{ "python3", "perf/gate.py", "check" });
+    perf.has_side_effects = true;
+    b.step("perf", "Fail if header parsing is worse than its recorded floor").dependOn(&perf.step);
 }
