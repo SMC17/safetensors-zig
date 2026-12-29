@@ -73,6 +73,40 @@
       "wall": {
         "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
       }
+    },
+    "lookup256": {
+      "instructions": {
+        "floor": 477582,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "alloc_calls": {
+        "floor": 3,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "alloc_bytes": {
+        "floor": 45352,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "wall": {
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      }
+    },
+    "lookup4096": {
+      "instructions": {
+        "floor": 7792510,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "alloc_calls": {
+        "floor": 3,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "alloc_bytes": {
+        "floor": 741100,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      },
+      "wall": {
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
+      }
     }
   }
 }

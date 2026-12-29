@@ -18,7 +18,8 @@ EXCEPTIONS = ROOT / "perf/exceptions.json"
 CPU = "x86_64_v3"                      # fixed so the compiler emits the same code everywhere
 TOL = {"instructions": 0.005, "alloc_calls": 0.0, "alloc_bytes": 0.0}
 WALL_LIMIT, WALL_PAIRS, WALL_AGREE = 0.05, 15, 12
-SAMPLES = {"t16": 20000, "t256": 3000, "t4096": 200, "meta64": 3000}
+SAMPLES = {"t16": 20000, "t256": 3000, "t4096": 200, "meta64": 3000,
+           "lookup256": 1500, "lookup4096": 30}
 VALGRIND = os.environ.get("VALGRIND", "valgrind")
 
 
