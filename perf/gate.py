@@ -144,6 +144,11 @@ def main():
         failures, gains = [], []
         same_env = ref["env"] == env
         print(f"floors from: {where}")
+        # a case the base has never seen takes its first floor from this branch
+        for c, floors in mine["cases"].items():
+            if c not in ref["cases"]:
+                ref["cases"][c] = floors
+                print(f"new case {c}: first floor comes from this branch, review it")
         if not same_env:
             print("environment changed: re-measuring floor sources with this toolchain")
         for c in sorted(set(cases) | set(ref["cases"])):
