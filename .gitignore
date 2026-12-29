@@ -16,3 +16,5 @@ result-*
 
 # Original tiny parser fixture; all real model files remain ignored.
 !tests/fixtures/original-two-f32.safetensors
+perf/compare_rust/target/
+__pycache__/

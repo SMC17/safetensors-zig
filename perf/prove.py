@@ -101,7 +101,7 @@ reset()
 
 # 8. small slips must not stack: each step is under tolerance against the one before
 POINT = "    const meta_owned = try meta_list.toOwnedSlice(aa);\n"
-previous = "clean"
+before = 0.0
 for step in (1, 2, 3):
     reset()
     edit("src/parser.zig", POINT,
@@ -109,9 +109,12 @@ for step in (1, 2, 3):
     code, out = gate("check", "--no-wall")
     worst = max(float(l.split()[5].rstrip("%")) for l in out.splitlines()
                 if len(l.split()) > 6 and l.split()[1] == "instructions")
-    results.append((step == 1) == (code == 0))
-    print(f"{'ok ' if results[-1] else 'BAD'} slip {step} of 3: {worst:+.2f}% against the floor, "
-          f"gate {'failed' if code else 'passed'}")
+    # steps 1 and 2 are inside tolerance; step 3 adds no more than they did,
+    # but the total is over the floor's tolerance, so it must fail
+    results.append((step < 3) == (code == 0) and worst - before < 0.5)
+    print(f"{'ok ' if results[-1] else 'BAD'} slip {step} of 3: {worst - before:+.2f}% over the previous step, "
+          f"{worst:+.2f}% over the floor, gate {'failed' if code else 'passed'}")
+    before = worst
 reset()
 
 # 9. a real gain becomes the new floor, and giving it back then fails

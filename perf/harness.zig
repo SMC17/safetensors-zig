@@ -4,6 +4,7 @@
 //!   harness count <case> <iters>   parse+deinit loop (run under cachegrind)
 //!   harness alloc <case>           allocator calls and bytes for one parse
 //!   harness time <case> <samples>  per-parse latency: p50 p90 p99 (ns)
+//!   harness lookup <case> <samples> parse plus one by-name lookup per tensor
 //!   harness emit <case> <path>     write the input file
 //!   harness digest <case>          what was parsed, for cross-checking
 //!   harness cases                  list case names
@@ -119,7 +120,10 @@ pub fn main(init: std.process.Init) !void {
         var st = try safetensors.openFromBytes(counting.allocator(), bytes);
         st.deinit();
         try out.print("{d} {d}\n", .{ counting.calls, counting.bytes });
-    } else if (std.mem.eql(u8, cmd, "time")) {
+    } else if (std.mem.eql(u8, cmd, "time") or std.mem.eql(u8, cmd, "lookup")) {
+        const lookup = std.mem.eql(u8, cmd, "lookup");
+        var names = try safetensors.openFromBytes(gpa, bytes);
+        defer names.deinit();
         const n = try std.fmt.parseInt(usize, args[3], 10);
         const ns = try gpa.alloc(u64, n);
         defer gpa.free(ns);
@@ -130,6 +134,7 @@ pub fn main(init: std.process.Init) !void {
         for (ns) |*sample| {
             const t0 = std.Io.Clock.awake.now(io);
             var st = try safetensors.openFromBytes(gpa, bytes);
+            if (lookup) for (names.tensors) |want| std.mem.doNotOptimizeAway(st.get(want.name).?);
             std.mem.doNotOptimizeAway(st.tensors.ptr);
             st.deinit();
             sample.* = @intCast(t0.durationTo(std.Io.Clock.awake.now(io)).nanoseconds);
