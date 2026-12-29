@@ -76,36 +76,36 @@
     },
     "lookup256": {
       "instructions": {
-        "floor": 1032883,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 477582,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "alloc_calls": {
-        "floor": 2,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 3,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "alloc_bytes": {
-        "floor": 32528,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 45352,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "wall": {
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       }
     },
     "lookup4096": {
       "instructions": {
-        "floor": 177309800,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 7792510,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "alloc_calls": {
-        "floor": 2,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 3,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "alloc_bytes": {
-        "floor": 536276,
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "floor": 741100,
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       },
       "wall": {
-        "src": "e73cb057dc538f77c42846ab67b098c8c5df2874"
+        "src": "4271c54e8947a1925d47f5887c20f018ae081c0a"
       }
     }
   }
