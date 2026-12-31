@@ -27,7 +27,7 @@ python3 scripts/verify_inspect_task.py
 
 The task inspects a 128-byte original fixture with one two-element F32 tensor
 and metadata, then requires six malformed/missing-input cases to fail cleanly.
-No real model weights are downloaded. Current local unit baseline: 19 pass,
+No real model weights are downloaded. Current local unit baseline: 21 pass,
 two optional model tests skipped. This does not revalidate those real models.
 
 ## Speed
@@ -90,7 +90,69 @@ The claimed floors are in [perf/claims.json](perf/claims.json), the method in
   parses identically; the v0.1 fixture exercises the schema and the
   bench in a tractable size.)
 
+## Use it as a dependency
+
+`safetensors-zig` is a Zig package named `safetensors_zig` that exposes one
+module, `safetensors`. This is the whole path from an empty directory, on
+Zig 0.16:
+
+```sh
+mkdir myreader && cd myreader
+zig init
+zig fetch --save https://github.com/SMC17/safetensors-zig/archive/9bcc865eaa317a3737354094fca11c18b3cddb8c.tar.gz
+```
+
+`zig fetch --save` writes the `url` and content `hash` into `build.zig.zon`
+for you. For that commit the entry is:
+
+```zig
+// build.zig.zon
+.dependencies = .{
+    .safetensors_zig = .{
+        .url = "https://github.com/SMC17/safetensors-zig/archive/9bcc865eaa317a3737354094fca11c18b3cddb8c.tar.gz",
+        .hash = "safetensors_zig-0.3.0-jWdPYtYjHgCagNRwGZeiRAlw6r0DOYEP3QGytYVaawYq",
+    },
+},
+```
+
+`build.zig` needs two edits. The first goes in `build()`, after the
+`standardOptimizeOption` line:
+
+```zig
+const safetensors_dep = b.dependency("safetensors_zig", .{
+    .target = target,
+    .optimize = optimize,
+});
+```
+
+The second goes after the executable is defined and before
+`b.installArtifact(exe)`:
+
+```zig
+exe.root_module.addImport("safetensors", safetensors_dep.module("safetensors"));
+```
+
+Then replace the generated `src/main.zig` with the Quickstart below, put the
+checkpoint in the project root, and run it:
+
+```sh
+curl -L -o model.safetensors \
+  https://huggingface.co/hf-internal-testing/tiny-random-gpt2/resolve/main/model.safetensors
+zig build
+./zig-out/bin/myreader
+```
+
+`build.zig.zon` sets `minimum_zig_version = "0.16.0"`, so fetching and
+building the dependency needs Zig 0.16.
+
 ## Quickstart
+
+The program opens `model.safetensors` relative to the working directory, so
+the file sits in the project root and the binary is run from there
+(`./zig-out/bin/<name>`, not from inside `zig-out`). The tensor name below is
+GPT-2's; a checkpoint without it stops the program with `error.NotFound`, so
+use a name the file actually has. The 453,864-byte `model.safetensors` in
+`hf-internal-testing/tiny-random-gpt2` on Hugging Face has that tensor.
 
 ```zig
 const std = @import("std");
@@ -120,21 +182,24 @@ pub fn main(init: std.process.Init) !void {
 ## Build
 
 ```sh
-zig build test                       # 11 unit tests + real-model integration
+zig build test                       # 21 unit tests pass; the two model tests skip
 zig build inspect -- f.safetensors   # CLI: print schema
 zig build bench                      # synthetic 256-tensor parse bench
-zig build bench-realmodel            # parse bench against real-model fixture
 zig build install -Doptimize=ReleaseFast  # produces zig-out/bin/safetensors-inspect
 
-# Build the real-model fixture (33 MB, written reproducibly)
+# Build the real-model fixture (33 MB, written reproducibly) before the
+# real-model bench: bench-realmodel exits with an error when it is absent.
 python3 tests/gen_fixture.py --zero
+zig build bench-realmodel            # parse bench against real-model fixture
 
 # Head-to-head bench vs Rust upstream
 bash bench/compare.sh
 ```
 
-Requires Zig 0.16; the head-to-head bench additionally requires
-`cargo` + internet (one-time crates.io fetch of `safetensors = "0.4"`).
+Requires Zig 0.16. Zig 0.17.1 does not work yet: `zig build` stops while
+configuring the build, because `build.zig` uses the 0.16 `Optimize` enum. The
+head-to-head bench additionally requires `cargo` + internet (one-time
+crates.io fetch of `safetensors = "0.4"`).
 
 ## API surface (v0.3)
 
@@ -142,12 +207,16 @@ Requires Zig 0.16; the head-to-head bench additionally requires
 - `safetensors.Tensor` — `{ name, dtype, shape, data_offset_start, data_offset_end }`
 - `safetensors.MetadataEntry` — `{ key, value }`
 - `safetensors.SafeTensors` — main type
-  - `.open(allocator, path) !SafeTensors`
-  - `.openFromFile(allocator, file, file_size) !SafeTensors`
+  - `.open(allocator, io, path) !SafeTensors`
   - `.get(name) ?*const Tensor`
   - `.readTensorBytes(tensor, buf) !void`
   - `.readTensorBytesAlloc(alloc, tensor) ![]u8`
   - `.deinit()`
+- `safetensors.openFromBytes(allocator, bytes) !Parsed` — parse an in-memory
+  slice; the `Parsed` borrows `bytes` until `.deinit()`, and offers
+  `.get(name)` and `.tensorBytes(tensor)`
+- `safetensors.NameIndex` — `.init(alloc, tensors)`, `.get(name)`,
+  `.deinit(alloc)`; one allocation, for looking up many names
 - `safetensors.Error` — error set: `InvalidHeader | HeaderTooLarge |
   UnknownDtype | InvalidShape | OffsetOutOfBounds | OffsetOverlap |
   Truncated | InvalidJSON`
@@ -167,7 +236,8 @@ AGPL-3.0-or-later. See `LICENSE`.
 
 ```
 nix develop        # Zig 0.16.0 + jq + curl + gawk + python3(websockets)
-zig build test     # 17/17 expected
+zig build test     # 21 unit tests pass; 2 model tests skip (22 pass / 1 skip
+                   # once tests/gen_fixture.py has built the 33 MB fixture)
 ```
 
 The repo's `flake.nix` pins exact dependency versions for `nix develop`.
