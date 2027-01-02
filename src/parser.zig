@@ -12,8 +12,8 @@
 //! `huggingface/safetensors` and rejects anything it doesn't
 //! recognise with InvalidJSON.
 //!
-//! Strings: only `"` and `\\` escapes are recognised; other backslash
-//! escapes (`\n`, `\u..`, etc.) return InvalidJSON. In practice
+//! Strings: only the `\"`, `\\` and `\/` escapes are decoded; other
+//! backslash escapes (`\n`, `\u..`, etc.) return InvalidJSON. In practice
 //! safetensors tensor names are ASCII identifiers and metadata values
 //! are short strings — this constraint is well within the format's
 //! observed usage.
@@ -262,6 +262,7 @@ pub fn parseHeader(
     cur.skipWhitespace();
     if (cur.peek() == @as(u8, '}')) {
         _ = cur.next();
+        try expectEnd(&cur);
         return .{ .tensors = &.{}, .metadata = &.{} };
     }
 
@@ -285,6 +286,7 @@ pub fn parseHeader(
         if (sep == '}') break;
         return Error.InvalidJSON;
     }
+    try expectEnd(&cur);
 
     // Sort + validate. Fast-path: HF emits tensors in offset-increasing
     // order, so we check first and skip the sort if already sorted.
@@ -315,6 +317,13 @@ pub fn parseHeader(
     const meta_owned = try meta_list.toOwnedSlice(aa);
 
     return .{ .tensors = tensors_owned, .metadata = meta_owned };
+}
+
+/// Only whitespace (the space padding writers add) may follow the top-level
+/// object. Anything else makes the header invalid.
+fn expectEnd(cur: *Cursor) ParserError!void {
+    cur.skipWhitespace();
+    if (cur.pos != cur.src.len) return Error.InvalidJSON;
 }
 
 fn parseTensorObject(cur: *Cursor, aa: std.mem.Allocator, name: []const u8) ParserError!Tensor {
@@ -567,4 +576,24 @@ test "fast parser — unknown key in tensor object skipped" {
     ;
     const r = try parseHeader(aa, json, 4);
     try testing.expectEqual(@as(usize, 1), r.tensors.len);
+}
+
+test "fast parser — only whitespace may follow the header object" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const aa = arena.allocator();
+    const w = "{\"w\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,4]}}";
+
+    for ([_][]const u8{ "", "    ", " \t\r\n" }) |pad| {
+        const ok = try std.mem.concat(aa, u8, &.{ w, pad });
+        try testing.expectEqual(@as(usize, 1), (try parseHeader(aa, ok, 4)).tensors.len);
+        const empty = try std.mem.concat(aa, u8, &.{ "{}", pad });
+        try testing.expectEqual(@as(usize, 0), (try parseHeader(aa, empty, 0)).tensors.len);
+    }
+    for ([_][]const u8{ "x", "  garbage", "}", ",", "{}", "\x00" }) |junk| {
+        const bad = try std.mem.concat(aa, u8, &.{ w, junk });
+        try testing.expectError(Error.InvalidJSON, parseHeader(aa, bad, 4));
+        const bad_empty = try std.mem.concat(aa, u8, &.{ "{}", junk });
+        try testing.expectError(Error.InvalidJSON, parseHeader(aa, bad_empty, 0));
+    }
 }
